@@ -947,7 +947,6 @@ class BlochONet1D(nn.Module):
             r0 = state['r0'].to(device)
         mean = torch.as_tensor(mean, dtype=torch.float64, device=device)
         std = torch.as_tensor(std, dtype=torch.float64, device=device)
-        # 正式统计只由真正使用的 train128 计算；不能掺入训练池剩余六条。
         if not np.array_equal(mean.cpu().numpy(), np.asarray(p['xi_mean'])) or not np.array_equal(std.cpu().numpy(), np.asarray(p['xi_std'])):
             raise ValueError('归一化统计与原始 train128 不一致')
         self.register_buffer('mean', mean.clone())
@@ -972,12 +971,6 @@ class BlochONet1D(nn.Module):
 
 
 def one_d_build(cfg, basis_path, device, weights=None, training_data=None):
-    """旧正式字典 -> 新 nn.Module state_dict 的显式、一对一转换。
-
-    coeff_net_state[k] -> coeff.k；correct_net_state[k] -> correct.k。
-    原来的 xi_mean/xi_std/r0 -> mean/std/r0 buffer，c0 已包含在 coeff.c0。
-    兼容早期整理版的附加留档字段；网络参数仍严格加载，不改变数值精度。
-    """
     state = weights
     if weights is not None and 'coeff_net_state' in weights:
         if not torch.equal(torch.as_tensor(weights['c0']), weights['coeff_net_state']['c0'].cpu()):
@@ -1206,10 +1199,6 @@ def validate_fixed_initial_state(initial_values: np.ndarray, tolerance: float, l
         raise ValueError(f'Fixed initial-state contract failed for {label}: spread={spread:.3e} > {tolerance:.3e}')
     return spread
 
-
-# 外部资产读取和旧正式权重兼容（不读取旧工程源码）
-
-
 def read_configuration(path):
     """读取物理网格、参数样本、实际划分和外部文件名。"""
     return json.loads(Path(path).read_text(encoding='utf-8'))
@@ -1224,12 +1213,6 @@ def require_asset(cfg, name, path):
 
 
 def load_weights(cfg, path):
-    """读取纯 state_dict 或旧训练字典，网络参数始终严格加载。
-
-    旧格式中的归一化统计和固定初值使用 NumPy 数组。这里只为这些基础
-    数组类型开放受限读取，仍使用 weights_only=True，不加载自定义类。
-    旧字典按任务显式取出计算所需字段，其余训练记录不进入新模型。
-    """
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f'请在文件顶部设置 CHECKPOINT_PATH：{path}')
@@ -1303,7 +1286,7 @@ def selection(model, data, indices):
 # 五、训练：10000 次更新，validation 选模，不写末态或优化器状态
 # ============================================================================
 def train(cfg, data_path, basis_path, save_path, device):
-    """每步随机取四条 train 轨迹，完整 11 帧计算原损失；余弦学习率不改预算。"""
+    """每步随机取四条 train 轨迹，完整 11 帧计算原损失"""
     data = one_d_data(cfg, data_path)
     basis_path = require_asset(cfg, 'basis', basis_path)
     seed_runtime(cfg['seed'])
@@ -1349,7 +1332,6 @@ def infer(cfg, checkpoint_path, basis_path, parameters, device):
 
 
 def evaluate(cfg, checkpoint_path, data_path, basis_path, split, device):
-    """复用论文指标；complex128 计算误差，不相位对齐，不事后归一化。"""
     model = one_d_build(cfg, require_asset(cfg, 'basis', basis_path), device, weights=load_weights(cfg, checkpoint_path))
     model.eval()
     data = one_d_data(cfg, data_path)
