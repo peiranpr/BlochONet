@@ -659,10 +659,6 @@ def physical_metrics(pred, ref, xi, cfg):
     result['invalid_hamiltonian_denominator_count'] = int((~valid).sum())
     return result
 
-
-# 外部资产读取和旧正式权重兼容（不读取旧工程源码）
-
-
 def read_configuration(path):
     """读取物理网格、参数样本、实际划分和外部文件名。"""
     return json.loads(Path(path).read_text(encoding='utf-8'))
@@ -677,12 +673,6 @@ def require_asset(cfg, name, path):
 
 
 def load_weights(cfg, path):
-    """读取纯 state_dict 或旧训练字典，网络参数始终严格加载。
-
-    旧格式中的归一化统计和固定初值使用 NumPy 数组。这里只为这些基础
-    数组类型开放受限读取，仍使用 weights_only=True，不加载自定义类。
-    旧字典按任务显式取出计算所需字段，其余训练记录不进入新模型。
-    """
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f'请在文件顶部设置 CHECKPOINT_PATH：{path}')
