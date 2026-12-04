@@ -1,4 +1,4 @@
-'Stage-I：学习周期 Hamiltonian 的低带子空间和 Ritz 谱。\n\n逐段阅读：参数 -> 平面波算子 -> Fourier-MLP/复 QR -> 数据/loss -> 训练 -> 推理评估。\nmu 为晶格参数，k 为准动量；Q:[B,Npw,8]，QᴴQ=I。导入本文件不开始运行。\n'
+'Stage-I：学习周期 Hamiltonian 的低带子空间和 Ritz 谱。参数 -> 平面波算子 -> Fourier-MLP/复 QR -> 数据/loss -> 训练 -> 推理评估。\nmu 为晶格参数，k 为准动量；Q:[B,Npw,8]，QᴴQ=I。\n'
 from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -582,7 +582,7 @@ def projector_loss(pred_q: torch.Tensor, target_p: torch.Tensor) -> torch.Tensor
 
 
 def energy_weighted_projector_loss(pred_q: torch.Tensor, target_p: torch.Tensor, h_batch: torch.Tensor) -> torch.Tensor:
-    """函数 `energy_weighted_projector_loss`。参数：pred_q, target_p, h_batch。沿用来源实现的计算、形状检查及返回值。"""
+    """函数 `energy_weighted_projector_loss`。参数：pred_q, target_p, h_batch"""
     pred_p = projector_from_q(pred_q)
     diff = pred_p - target_p
     h_diff = torch.matmul(h_batch, diff)
@@ -593,7 +593,7 @@ def energy_weighted_projector_loss(pred_q: torch.Tensor, target_p: torch.Tensor,
 
 
 def compute_losses(pred_q: torch.Tensor, target_p: torch.Tensor, h_batch: torch.Tensor, target_evals: torch.Tensor, weights: LossWeights) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
-    """子空间投影 + Ritz 特征值损失；保留原运算次序，正交性和残差作为观测项。"""
+    """子空间投影 + Ritz 特征值损失"""
     sub = projector_loss(pred_q=pred_q, target_p=target_p)
     gram = torch.matmul(torch.conj(pred_q).transpose(-2, -1), pred_q)
     eye = torch.eye(gram.shape[-1], device=gram.device, dtype=gram.dtype)[None, :, :]
@@ -611,12 +611,8 @@ def compute_losses(pred_q: torch.Tensor, target_p: torch.Tensor, h_batch: torch.
     terms = {'loss': total.detach(), 'sub': sub.detach(), 'orth': orth.detach(), 'ritz': ritz.detach(), 'residual': residual.detach(), 'residual_loss': residual_loss.detach(), 'energy_weighted': energy_weighted.detach()}
     return (total, terms)
 
-
-# 外部资产读取和旧正式权重兼容（不读取旧工程源码）
-
-
 def read_configuration(path):
-    """读取物理网格、参数样本、实际划分和外部文件名。"""
+    """读取物理网格、参数样本、实际划分。"""
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
@@ -629,12 +625,6 @@ def require_asset(cfg, name, path):
 
 
 def load_weights(cfg, path):
-    """读取纯 state_dict 或旧训练字典，网络参数始终严格加载。
-
-    旧格式中的归一化统计和固定初值使用 NumPy 数组。这里只为这些基础
-    数组类型开放受限读取，仍使用 weights_only=True，不加载自定义类。
-    旧字典按任务显式取出计算所需字段，其余训练记录不进入新模型。
-    """
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f'请在文件顶部设置 CHECKPOINT_PATH：{path}')
@@ -698,7 +688,6 @@ def stage1_build(cfg, weights, device):
     model = QFactorFourierMLP(physics['n_pw'], NUM_BANDS, HIDDEN_DIMS, dimension,
                              K_FOURIER_MODES, DROPOUT).to(device)
     if weights is not None:
-        # 旧正式文件使用 model_state；新文件自身就是 state_dict。
         state = weights['model_state'] if 'model_state' in weights else weights
         model.load_state_dict(state, strict=True)
     operator = PlaneWaveBloch1D(physics['n_pw'], make_potential_family(data_config))
@@ -751,7 +740,6 @@ def epoch(model, operator, loader, optimizer, weights, device):
 
 
 def train(cfg, data_path, save_path, device):
-    """正式预算 500 epochs；test 不参与优化、调度或最佳权重选择。"""
     data = stage1_dataset(cfg, data_path)
     seed_runtime(cfg['seed'])
     model, operator = stage1_build(cfg, None, device)
@@ -778,7 +766,7 @@ def train(cfg, data_path, save_path, device):
 
 
 # ============================================================================
-# 六、加载最佳权重后的推理和评估；不自动写预测或指标文件
+# 六、加载最佳权重后的推理和评估
 # ============================================================================
 def infer(cfg, checkpoint_path, parameters, device):
     """一组晶格参数返回完整 k 网格的 Q 和 Ritz 谱，不读取参考标签。"""
